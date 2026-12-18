@@ -44,8 +44,17 @@
 
     function axisFmt(v, max) {
         if (!v) return '0';
-        if (max >= 10000) return (v / 10000).toFixed(max >= 100000 ? 0 : 1) + '万';
-        if (max >= 1000) return (v / 1000).toFixed(1) + 'k';
+        var abs = Math.abs(v);
+        if (max >= 10000) {
+            var decimals = max >= 100000 ? 0 : 1;
+            if (abs < (decimals ? 1000 : 10000)) return String(Math.round(v * 100) / 100);
+            return (v / 10000).toFixed(decimals) + '万';
+        }
+        if (max >= 1000) {
+            if (abs < 100) return String(Math.round(v * 100) / 100);
+            return (v / 1000).toFixed(1) + 'k';
+        }
+        if (abs < 1) return String(Math.round(v * 100) / 100);
         return Math.round(v);
     }
 
@@ -60,23 +69,35 @@
         var iw = w - pl - pr, ih = hgt - pt - pb;
         var n = data.length;
         if (!n) return '<div class="empty">暂无数据</div>';
-        var max = 0;
+        var max = 0, min = 0;
         data.forEach(function (d) {
-            series.forEach(function (s) { max = Math.max(max, Number(d[s.key]) || 0); });
+            series.forEach(function (s) {
+                var value = Number(d[s.key]) || 0;
+                max = Math.max(max, value);
+                min = Math.min(min, value);
+            });
         });
-        if (max <= 0) max = 1;
+        if (max === min) max = 1;
         function X(i) { return n <= 1 ? pl + iw / 2 : pl + iw * i / (n - 1); }
-        function Y(v) { return pt + ih - (v / max) * ih; }
+        function Y(v) { return pt + (max - v) / (max - min) * ih; }
+        var zeroY = Y(0);
         var grid = '';
         for (var g = 0; g <= 4; g++) {
             var y = pt + ih * g / 4;
             grid += '<line x1="' + pl + '" y1="' + y + '" x2="' + (pl + iw) + '" y2="' + y + '" style="stroke:var(--chart-grid)"/>';
-            grid += '<text x="' + (pl - 4) + '" y="' + (y + 3) + '" font-size="10" text-anchor="end" style="fill:var(--chart-label)">' + axisFmt(max * (4 - g) / 4, max) + '</text>';
+            var value = max - (max - min) * g / 4;
+            if (min >= 0 || Math.abs(value) > (max - min) / 100) {
+                grid += '<text x="' + (pl - 4) + '" y="' + (y + 3) + '" font-size="10" text-anchor="end" style="fill:var(--chart-label)">' + axisFmt(value, Math.max(Math.abs(max), Math.abs(min))) + '</text>';
+            }
+        }
+        if (min < 0) {
+            grid += '<line x1="' + pl + '" y1="' + zeroY.toFixed(1) + '" x2="' + (pl + iw) + '" y2="' + zeroY.toFixed(1) + '" style="stroke:var(--chart-label);stroke-width:1.2"/>';
+            grid += '<text x="' + (pl - 4) + '" y="' + (zeroY + 3).toFixed(1) + '" font-size="10" text-anchor="end" style="fill:var(--chart-label)">0</text>';
         }
         function seriesOf(s) {
             var pts = data.map(function (d, i) { return X(i).toFixed(1) + ',' + Y(Number(d[s.key]) || 0).toFixed(1); });
-            var base = (pt + ih).toFixed(1);
-            var area = n > 1 ? '<polygon points="' + X(0).toFixed(1) + ',' + base + ' ' + pts.join(' ') + ' ' + X(n - 1).toFixed(1) + ',' + base + '" style="fill:' + s.color + ';fill-opacity:.10"/>' : '';
+            var base = zeroY.toFixed(1);
+            var area = n > 1 && min >= 0 ? '<polygon points="' + X(0).toFixed(1) + ',' + base + ' ' + pts.join(' ') + ' ' + X(n - 1).toFixed(1) + ',' + base + '" style="fill:' + s.color + ';fill-opacity:.10"/>' : '';
             var line = '<polyline fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" style="stroke:' + s.color + '" points="' + pts.join(' ') + '"/>';
             var dots = data.map(function (d, i) {
                 var v = Number(d[s.key]) || 0;

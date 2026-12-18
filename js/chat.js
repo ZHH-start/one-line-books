@@ -32,7 +32,8 @@
                 h += '<div class="bubble ai">' + U.esc(m.text);
                 if (m.records && m.records.length) {
                     h += '<div>' + m.records.map(function (r) {
-                        return '<span class="chip" data-act="editChip" data-rec="' + encodeURIComponent(JSON.stringify(r)) + '">✎ ' + U.esc(r.category) + ' ' + U.fmt(r.amount) + '</span>';
+                        var kind = U.recordKind(r);
+                        return '<span class="chip" data-act="editChip" data-rec="' + encodeURIComponent(JSON.stringify(r)) + '">✎ <span class="' + kind + '">' + U.kindLabel(kind) + '</span> ' + U.esc(r.category) + ' ' + U.fmt(Math.abs(r.amount)) + '</span>';
                     }).join('') + '</div>';
                 }
                 h += '</div>';
@@ -63,7 +64,9 @@
     function saveAndRender() { ZH.app.saveChat(); renderChatList(); updateChatButton(); scrollChat(); }
 
     function echoText(action, records) {
-        var s = records.map(function (r) { return r.category + ' ' + U.fmt(r.amount) + '（' + (r.note || '') + '）'; }).join('｜');
+        var s = records.map(function (r) {
+            return (U.recordKind(r) === 'refund' ? '退款·' : '') + r.category + ' ' + U.fmt(Math.abs(r.amount)) + '（' + (r.note || '') + '）';
+        }).join('｜');
         return (action === 'update' ? '更正：已记 ' : '已记 ') + records.length + ' 笔：' + s;
     }
     function pushAI(text, records) {
@@ -128,7 +131,7 @@
                 var di = ZH.ai.locateRecord(v.target);
                 if (di < 0) { pushAI('未找到要删除的记录'); return; }
                 var del = st.ledger.records.splice(di, 1)[0]; ZH.app.saveLedger();
-                pushAI('已删除：' + del.category + ' ' + U.fmt(del.amount) + '（' + (del.note || '') + '）');
+                pushAI('已删除：' + (U.recordKind(del) === 'refund' ? '退款·' : '') + del.category + ' ' + U.fmt(Math.abs(del.amount)) + '（' + (del.note || '') + '）');
             }
             if (onDone) onDone();
         }).catch(function (err) {

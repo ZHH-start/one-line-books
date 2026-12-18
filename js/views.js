@@ -74,7 +74,7 @@
             '<div class="between"><span class="sub">' + cur.replace('-', '年') + '月</span>' +
             '<button class="btn" data-act="editLedger">编辑账本</button></div>' +
             '<div class="grid3" style="margin-top:10px">' +
-            '<div><div class="big">' + U.fmt(exp) + '</div><div class="sub">支出</div></div>' +
+            '<div><div class="big' + (exp < 0 ? ' refund' : '') + '">' + U.fmt(Math.abs(exp)) + '</div><div class="sub">' + (exp < 0 ? '净退款' : '支出') + '</div></div>' +
             '<div><div class="big">' + U.fmt(inc) + '</div><div class="sub">收入</div></div>' +
             '<div><div class="big ' + (bal >= 0 ? 'income' : 'expense') + '">' + U.fmt(bal) + '</div><div class="sub">结余</div></div>' +
             '</div></div>';
@@ -186,18 +186,20 @@
     }
 
     function statCategoryData(records, type) {
-        var map = {}, total = 0, count = 0;
+        var map = {}, total = 0, positiveTotal = 0, refundTotal = 0, count = 0;
         records.forEach(function (r) {
             if (r.type !== type) return;
             if (!map[r.category]) map[r.category] = { label: r.category, value: 0, count: 0 };
             map[r.category].value += r.amount;
             map[r.category].count++;
             total += r.amount;
+            if (r.amount < 0) refundTotal -= r.amount;
+            else positiveTotal += r.amount;
             count++;
         });
         var segs = Object.keys(map).map(function (k) { return map[k]; });
         segs.sort(function (a, b) { return b.value - a.value; });
-        return { segs: segs, total: total, count: count };
+        return { segs: segs, total: total, positiveTotal: positiveTotal, refundTotal: refundTotal, count: count };
     }
 
     /* 一个收支栏目：汇总 + 单线趋势 + 饼图/分类横栏（点击展开该分类账目） */
@@ -207,8 +209,10 @@
         var cls = isExp ? 'expense' : 'income';
         var data = statCategoryData(ctx.records, isExp ? '支出' : '收入');
         var h = '<div class="card stat-section">' +
-            '<div class="between"><div class="stat-title"><b>' + typeName + '</b><span class="sub">共 ' + data.count + ' 笔' + (data.count ? ' · 点击分类查看账目' : '') + '</span></div>' +
-            '<div class="stat-total ' + cls + '">' + U.fmt(data.total) + '</div></div>';
+            '<div class="between"><div class="stat-title"><b>' + typeName + '</b><span class="sub">共 ' + data.count + ' 笔</span></div>' +
+            (isExp ? '<div class="stat-total"><span class="expense">' + U.fmt(data.positiveTotal) + '</span>' +
+                (data.refundTotal > 0 ? '<span class="refund" title="退款冲减支出">−' + U.fmt(data.refundTotal) + '</span>' : '') + '</div>' :
+                '<div class="stat-total ' + cls + '">' + U.fmt(data.total) + '</div>') + '</div>';
         if (!data.count) return h + '<div class="empty">该时间范围内暂无' + typeName + '记录</div></div>';
 
         h += '<div class="stat-trend">' + ZH.charts.lineChart(statTrendData(ctx), {
@@ -216,15 +220,17 @@
             series: [{ key: isExp ? 'exp' : 'inc', color: isExp ? 'var(--expense)' : 'var(--income)', name: typeName }]
         }) + '</div>';
 
-        /* 负金额分类（如退款）不参与占比，避免饼图/百分比失真 */
+        /* 饼图只表示净额为正的分类；净退款分类仍在下方列表展示 */
         var segs = data.segs.filter(function (s) { return s.value > 0; });
         var pieTotal = segs.reduce(function (sum, s) { return sum + s.value; }, 0);
+        var hasNegative = data.segs.some(function (s) { return s.value < 0; });
         var open = st.statOpen;
-        var rows = segs.map(function (s, i) {
+        var rows = data.segs.map(function (s, i) {
             var pct = pieTotal > 0 ? s.value / pieTotal * 100 : 0;
             var key = type + ':' + s.label;
             var isOpen = open === key;
-            var color = U.colorAt(i);
+            var color = s.value > 0 ? U.colorAt(i) : (s.value < 0 ? 'var(--accent)' : 'var(--sub)');
+            var amountText = s.value < 0 ? (isExp ? '净退款 ' : '收入冲减 ') + U.fmt(Math.abs(s.value)) : U.fmt(s.value);
             var recordsHtml = '';
             if (isOpen) {
                 var recs = ctx.records.filter(function (r) {
@@ -233,23 +239,26 @@
                 recs.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
                 recordsHtml = '<div class="stat-records">' + recs.map(function (r) {
                     var idx = st.ledger.records.indexOf(r);
+                    var kind = U.recordKind(r);
                     return '<div class="stat-rec" data-act="editRecord" data-idx="' + idx + '">' +
                         '<span class="sr-date">' + U.esc(r.date) + '</span>' +
+                        '<span class="record-kind ' + kind + '">' + U.kindLabel(kind) + '</span>' +
                         '<span class="sr-note">' + U.esc(r.note || '—') + '</span>' +
-                        '<span class="sr-amt ' + cls + '">' + (isExp ? '-' : '+') + U.fmt(Math.abs(r.amount)) + '</span>' +
+                        '<span class="sr-amt ' + kind + '">' + U.fmt(Math.abs(r.amount)) + '</span>' +
                         '</div>';
                 }).join('') + '</div>';
             }
             return '<div class="cat-item' + (isOpen ? ' open' : '') + '">' +
                 '<div class="cat-row" data-act="statToggle" data-type="' + type + '" data-cat="' + U.esc(s.label) + '">' +
                 '<div class="cat-line"><span class="cat-name"><i class="dot" style="background:' + color + '"></i>' + U.esc(s.label) + '</span>' +
-                '<span class="cat-amount"><b>' + U.fmt(s.value) + '</b><span class="sub"> ' + pct.toFixed(1) + '% · ' + s.count + '笔</span></span></div>' +
-                '<div class="cat-bar"><i style="width:' + pct.toFixed(1) + '%;background:' + color + '"></i></div>' +
+                '<span class="cat-amount"><b' + (s.value < 0 ? ' class="refund"' : '') + '>' + amountText + '</b><span class="sub"> ' + (s.value > 0 ? pct.toFixed(1) + '% · ' : '') + s.count + '笔</span></span></div>' +
+                (s.value > 0 ? '<div class="cat-bar"><i style="width:' + pct.toFixed(1) + '%;background:' + color + '"></i></div>' : '') +
                 '</div>' + recordsHtml + '</div>';
         }).join('');
 
         h += '<div class="stat-cats">' +
-            (pieTotal > 0 ? '<div class="stat-pie">' + ZH.charts.pieChart(segs, pieTotal, 168) + '</div>' : '') +
+            (pieTotal > 0 ? '<div class="stat-pie">' + ZH.charts.pieChart(segs, pieTotal, 168) +
+                (isExp && hasNegative ? '<div class="sub">饼图不含净退款分类</div>' : '') + '</div>' : '') +
             '<div class="cat-list">' + (rows || '<div class="empty">暂无可展示的分类</div>') + '</div>' +
             '</div></div>';
         return h;
@@ -257,7 +266,7 @@
 
     function viewStats() {
         var st = ZH.state;
-        var range = STAT_RANGE_LABEL[st.statRange] ? st.statRange : 'year';
+        var range = STAT_RANGE_LABEL[st.statRange] ? st.statRange : 'month';
         var ctx = statCollect(range);
         var inc = 0, exp = 0;
         ctx.records.forEach(function (r) { if (r.type === '收入') inc += r.amount; else exp += r.amount; });
@@ -270,7 +279,7 @@
             (ctx.startStr && ctx.endStr ? U.esc(ctx.startStr) + ' ~ ' + U.esc(ctx.endStr) : '全部记录') +
             ' · ' + (STAT_GRAN_LABEL[ctx.gran] || '') + '统计 · 共 ' + ctx.records.length + ' 笔</span></div>' +
             '<div class="grid3" style="margin-top:10px">' +
-            '<div><div class="big expense">' + U.fmt(exp) + '</div><div class="sub">支出</div></div>' +
+            '<div><div class="big ' + (exp < 0 ? 'refund' : 'expense') + '">' + U.fmt(Math.abs(exp)) + '</div><div class="sub">' + (exp < 0 ? '净退款' : '支出') + '</div></div>' +
             '<div><div class="big income">' + U.fmt(inc) + '</div><div class="sub">收入</div></div>' +
             '<div><div class="big ' + (bal >= 0 ? 'income' : 'expense') + '">' + U.fmt(bal) + '</div><div class="sub">结余</div></div>' +
             '</div></div>';
@@ -297,9 +306,10 @@
         recs.forEach(function (r) {
             if (r.date !== lastDate) { h += '<div class="daysep">' + r.date + '</div>'; lastDate = r.date; }
             var idx = st.ledger.records.indexOf(r);
+            var kind = U.recordKind(r);
             h += '<div class="rec" data-act="editRecord" data-idx="' + idx + '">' +
-                '<div class="r-mid"><div>' + U.esc(r.category) + '</div><div class="r-note">' + U.esc(r.note || '') + '</div></div>' +
-                '<div class="r-amt ' + (r.type === '收入' ? 'income' : 'expense') + '">' + (r.type === '收入' ? '+' : '-') + U.fmt(Math.abs(r.amount)) + '</div>' +
+                '<div class="r-mid"><div><span class="record-kind ' + kind + '">' + U.kindLabel(kind) + '</span>' + U.esc(r.category) + '</div><div class="r-note">' + U.esc(r.note || '') + '</div></div>' +
+                '<div class="r-amt ' + kind + '">' + U.fmt(Math.abs(r.amount)) + '</div>' +
                 '</div>';
         });
         return h;
@@ -473,39 +483,44 @@
             '<label class="f">账本名</label><input id="el_name" value="' + U.esc(ZH.state.ledger.header.name) + '">' +
             '<div class="modal-actions"><button class="btn" data-act="closeModal">取消</button><button class="btn primary" data-act="saveLedgerName">保存</button></div>');
     }
-    // 按类型返回对应分类表的 <option> 列表；selected 用于回填当前分类
-    function catOptions(type, selected) {
-        var cats = (type === '收入' ? ZH.state.ledger.header.incomeCategories : ZH.state.ledger.header.expenseCategories);
+    function kindOptions(selected) {
+        return [['expense', '支出'], ['refund', '退款（冲减支出）'], ['income', '收入']].map(function (item) {
+            return '<option value="' + item[0] + '"' + (item[0] === selected ? ' selected' : '') + '>' + item[1] + '</option>';
+        }).join('');
+    }
+    // 退款与支出使用同一张分类表；selected 用于回填当前分类
+    function catOptions(kind, selected) {
+        var cats = (kind === 'income' ? ZH.state.ledger.header.incomeCategories : ZH.state.ledger.header.expenseCategories);
         return cats.map(function (c) { return '<option' + (c === selected ? ' selected' : '') + '>' + U.esc(c) + '</option>'; }).join('');
     }
     // 类型切换时重建分类下拉：新类型表中仍有原分类则保留，否则回退首项
-    function fillCategoryOptions(sel, type) {
+    function fillCategoryOptions(sel, kind) {
         if (!sel) return;
         var prev = sel.value;
-        var cats = (type === '收入' ? ZH.state.ledger.header.incomeCategories : ZH.state.ledger.header.expenseCategories);
+        var cats = (kind === 'income' ? ZH.state.ledger.header.incomeCategories : ZH.state.ledger.header.expenseCategories);
         var keep = cats.indexOf(prev) >= 0 ? prev : cats[0];
         sel.innerHTML = cats.map(function (c) { return '<option' + (c === keep ? ' selected' : '') + '>' + U.esc(c) + '</option>'; }).join('');
     }
     function modalEditRecord(idx) {
         var r = ZH.state.ledger.records[idx]; if (!r) return;
+        var kind = U.recordKind(r);
         openModal('<h3>编辑记录</h3>' +
             '<label class="f">日期</label><input id="r_date" type="date" value="' + U.esc(r.date) + '">' +
-            '<label class="f">类型</label><select id="r_type"><option value="支出"' + (r.type === '支出' ? ' selected' : '') + '>支出</option><option value="收入"' + (r.type === '收入' ? ' selected' : '') + '>收入</option></select>' +
-            '<label class="f">分类</label><select id="r_cat">' + catOptions(r.type, r.category) + '</select>' +
-            '<label class="f">金额</label><input id="r_amt" type="number" inputmode="decimal" value="' + U.esc(r.amount) + '">' +
+            '<label class="f">类型</label><select id="r_type">' + kindOptions(kind) + '</select>' +
+            '<label class="f">分类</label><select id="r_cat">' + catOptions(kind, r.category) + '</select>' +
+            '<label class="f">金额</label><input id="r_amt" type="number" min="0" step="0.01" inputmode="decimal" value="' + U.esc(Math.abs(r.amount)) + '">' +
             '<label class="f">备注</label><input id="r_note" value="' + U.esc(r.note || '') + '">' +
             '<div class="modal-actions"><button class="btn danger" data-act="delRecord" data-idx="' + idx + '">删除</button><button class="btn" data-act="closeModal">取消</button><button class="btn primary" data-act="saveRecord" data-idx="' + idx + '">保存</button></div>');
     }
     function modalRecordFromChat(rec) {
-        var cats = (rec.type === '收入' ? ZH.state.ledger.header.incomeCategories : ZH.state.ledger.header.expenseCategories);
-        var opts = cats.map(function (c) { return '<option' + (c === rec.category ? ' selected' : '') + '>' + U.esc(c) + '</option>'; }).join('');
+        var kind = U.recordKind(rec);
         openModal('<h3>编辑记录</h3>' +
             '<label class="f">日期</label><input id="r_date" type="date" value="' + U.esc(rec.date) + '">' +
-            '<label class="f">分类</label><select id="r_cat">' + opts + '</select>' +
-            '<label class="f">金额</label><input id="r_amt" type="number" inputmode="decimal" value="' + U.esc(rec.amount) + '">' +
+            '<label class="f">类型</label><select id="r_type">' + kindOptions(kind) + '</select>' +
+            '<label class="f">分类</label><select id="r_cat">' + catOptions(kind, rec.category) + '</select>' +
+            '<label class="f">金额</label><input id="r_amt" type="number" min="0" step="0.01" inputmode="decimal" value="' + U.esc(Math.abs(rec.amount)) + '">' +
             '<label class="f">备注</label><input id="r_note" value="' + U.esc(rec.note || '') + '">' +
-            '<input type="hidden" id="r_type" value="' + U.esc(rec.type) + '">' +
-            '<div class="modal-actions"><button class="btn" data-act="closeModal">取消</button><button class="btn primary" data-act="saveChatRecord">保存</button></div>');
+            '<div class="modal-actions"><button class="btn" data-act="closeModal">取消</button><button class="btn primary" data-act="saveChatRecord" data-original="' + encodeURIComponent(JSON.stringify(rec)) + '">保存</button></div>');
     }
 
     ZH.views = {

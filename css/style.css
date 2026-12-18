@@ -39,7 +39,7 @@ nav svg{width:22px;height:22px}
 .sub{color:var(--sub);font-size:13px}
 .big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
 .muted{color:var(--sub)}
-.income{color:var(--income)}.expense{color:var(--expense)}
+.income{color:var(--income)}.expense{color:var(--expense)}.refund{color:var(--accent)}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center}
 .empty{text-align:center;color:var(--sub);padding:40px 20px}
 input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 10px;width:100%}
@@ -80,6 +80,7 @@ label.f{display:block;margin:10px 0 4px;font-size:13px;color:var(--sub)}
 .rec .r-mid{flex:1;min-width:0}
 .rec .r-note{font-size:12px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rec .r-amt{font-variant-numeric:tabular-nums;font-weight:600}
+.record-kind{display:inline-block;margin-right:5px;font-size:11px;font-weight:600;white-space:nowrap}
 .daysep{padding:6px 12px;color:var(--sub);font-size:12px;background:var(--bg)}
 /* modal */
 .mask{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center;z-index:50}
@@ -106,9 +107,10 @@ label.f{display:block;margin:10px 0 4px;font-size:13px;color:var(--sub)}
 .stat-section .stat-title b{font-size:16px}
 .stat-section .stat-title .sub{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stat-total{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;flex:none}
+.stat-total .refund{margin-left:5px}
 .stat-trend{margin-top:6px}
 .stat-cats{display:grid;grid-template-columns:168px minmax(0,1fr);gap:16px;align-items:center;margin-top:10px}
-.stat-pie{display:flex;justify-content:center;min-width:0}
+.stat-pie{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;text-align:center}
 .stat-pie svg.chart{width:168px;height:auto}
 .cat-list{min-width:0;display:flex;flex-direction:column;gap:10px}
 .cat-item{border-bottom:1px solid var(--line);padding-bottom:9px}

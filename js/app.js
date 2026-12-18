@@ -7,7 +7,7 @@
     var state = {
         index: [], currentId: null, ledger: null,
         settings: {}, chat: [], pending: [],
-        view: 'overview', statRange: 'year', statOpen: null,
+        view: 'overview', statRange: 'month', statOpen: null,
         detailQuery: '', detailMonth: '',
         chatBusy: null, chatAbort: null
     };
@@ -207,16 +207,27 @@
         if (from > to) { U.toast('开始日期不能晚于结束日期'); return; }
         IO.splitExport(from, to, name);
     }
-    function saveRecord(el) {
-        var r = state.ledger.records[parseInt(el.getAttribute('data-idx'), 10)];
-        if (!r) return;
-        var type = U.$('#r_type').value, category = U.$('#r_cat').value;
+    function readRecordEditor() {
+        var kind = U.$('#r_type').value, category = U.$('#r_cat').value;
+        var type = kind === 'income' ? '收入' : '支出';
+        if (['expense', 'refund', 'income'].indexOf(kind) < 0) { U.toast('记录类型非法'); return null; }
         // 类型与分类必须属于同一张分类表，避免写入「收入+支出分类」这类错配记录
         var list = type === '收入' ? state.ledger.header.incomeCategories : state.ledger.header.expenseCategories;
-        if (list.indexOf(category) < 0) { U.toast('分类与类型不匹配，请重新选择分类'); return; }
-        r.date = U.$('#r_date').value; r.type = type;
-        r.category = category; r.note = U.$('#r_note').value;
-        r.amount = Math.round(parseFloat(U.$('#r_amt').value) * 100) / 100 || 0;
+        if (list.indexOf(category) < 0) { U.toast('分类与类型不匹配，请重新选择分类'); return null; }
+        var amount = Math.round(parseFloat(U.$('#r_amt').value) * 100) / 100;
+        if (!isFinite(amount) || amount < 0 || (kind === 'refund' && amount === 0)) {
+            U.toast('金额不能为负；退款金额须大于 0'); return null;
+        }
+        return {
+            date: U.$('#r_date').value, type: type, category: category,
+            amount: kind === 'refund' ? -amount : amount, note: U.$('#r_note').value
+        };
+    }
+    function saveRecord(el) {
+        var idx = parseInt(el.getAttribute('data-idx'), 10);
+        if (!state.ledger.records[idx]) return;
+        var rec = readRecordEditor(); if (!rec) return;
+        state.ledger.records[idx] = rec;
         saveLedger(); V.closeModal(); render();
     }
     function delRecord(el) {
@@ -226,13 +237,13 @@
     function editChip(el) {
         try { V.modalRecordFromChat(JSON.parse(decodeURIComponent(el.getAttribute('data-rec')))); } catch (err) { }
     }
-    function saveChatRecord() {
-        var rec = {
-            date: U.$('#r_date').value, type: U.$('#r_type').value, category: U.$('#r_cat').value,
-            amount: Math.round(parseFloat(U.$('#r_amt').value) * 100) / 100 || 0, note: U.$('#r_note').value
-        };
+    function saveChatRecord(el) {
+        var original;
+        try { original = JSON.parse(decodeURIComponent(el.getAttribute('data-original'))); }
+        catch (err) { U.toast('原记录无法识别'); return; }
+        var rec = readRecordEditor(); if (!rec) return;
         for (var i = 0; i < state.ledger.records.length; i++) {
-            if (L.match(state.ledger.records[i], rec)) {
+            if (L.match(state.ledger.records[i], original)) {
                 state.ledger.records[i] = rec; saveLedger(); V.closeModal(); render(); return;
             }
         }

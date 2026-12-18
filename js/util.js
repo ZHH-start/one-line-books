@@ -10,6 +10,8 @@
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ESCMAP[c]; }); }
 
     function fmt(n) { n = Number(n) || 0; return (Math.round(n * 100) / 100).toFixed(2); }
+    function recordKind(r) { return r.type === '收入' ? 'income' : Number(r.amount) < 0 ? 'refund' : 'expense'; }
+    function kindLabel(kind) { return { expense: '支出', refund: '退款', income: '收入' }[kind] || '支出'; }
     function pad2(n) { return n < 10 ? '0' + n : '' + n; }
 
     /* 统一使用设备本地时间 */
@@ -32,5 +34,5 @@
     }
     function colorAt(i) { return COLORS[i % COLORS.length]; }
 
-    ZH.util = { $: $, uuid: uuid, esc: esc, fmt: fmt, todayStr: todayStr, nowPrefix: nowPrefix, fileStamp: fileStamp, toast: toast, colorAt: colorAt };
+    ZH.util = { $: $, uuid: uuid, esc: esc, fmt: fmt, recordKind: recordKind, kindLabel: kindLabel, todayStr: todayStr, nowPrefix: nowPrefix, fileStamp: fileStamp, toast: toast, colorAt: colorAt };
 })(window.ZH = window.ZH || {});
